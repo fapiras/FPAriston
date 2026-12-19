@@ -1,17 +1,17 @@
 {
   "domain": "fp_ariston_consumi",
   "name": "Ariston FP",
-  "version": "0.4.0-beta.3",
+  "version": "0.4.0",
   "codeowners": [
     "@fapiras"
   ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/fapiras/fp-ariston-consumi-manuali",
+  "documentation": "https://github.com/fapiras/FPAriston",
   "iot_class": "cloud_polling",
   "integration_type": "device",
   "requirements": [
     "requests>=2.32.5"
   ],
-  "issue_tracker": "https://github.com/fapiras/fp-ariston-consumi-manuali/issues"
+  "issue_tracker": "https://github.com/fapiras/FPAriston/issues"
 }

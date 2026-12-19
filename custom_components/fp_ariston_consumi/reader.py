@@ -14,6 +14,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import API_URL_SETTING, DOMAIN, PERIOD_KEYS
+from .vendor.ariston_net_api import ConnectionException
 from .vendor.ariston_net_api.const import ARISTON_API_URL
 
 _LOGGER = logging.getLogger(__name__)
@@ -171,7 +172,13 @@ class ManualEnergyCoordinator(DataUpdateCoordinator):
             if not isinstance(base, str) or not base.startswith('https://'):
                 raise ValueError('Invalid API URL')
             url = base.rstrip('/') + HYBRID_REPORT_PATH.format(gateway=quote(str(self.device.gateway), safe=''))
-            payload = await self.device.api._async_get(url)
+            try:
+                payload = await self.device.api._async_get(url)
+            except ConnectionException as error:
+                if error.args != (500,):
+                    raise
+                await asyncio.sleep(30)
+                payload = await self.device.api._async_get(url)
             self.report_diagnostics = report_structure(payload)
             fresh, self.period_details = parse_hybrid_report(payload)
         except asyncio.CancelledError:

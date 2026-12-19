@@ -40,61 +40,54 @@ async def test_optional_coordinators_do_not_refresh_core_settings(hass):
     device.async_update_settings.assert_not_awaited()
 
 
-async def test_lydos_recovers_from_an_isolated_500_in_the_same_poll(hass, monkeypatch):
-    monkeypatch.setattr(
-        "custom_components.fp_ariston_consumi.coordinator.STATE_RETRY_DELAY_SECONDS", 0
-    )
+async def test_lydos_retry_schedule_expiry_and_recovery(hass):
+    from datetime import timedelta
+    from custom_components.fp_ariston_consumi.sensor import AristonSensor, CommunicationSensor
+    from custom_components.fp_ariston_consumi.const import ARISTON_SENSOR_TYPES, EvoOneDeviceProperties
+
     device = fake_device()
     state = device.api.async_get_velis_plant_data
-    coordinator = DeviceDataUpdateCoordinator(
-        hass, device, 600, COORDINATOR, device.async_update_state
-    )
-    availability = []
-    remove_listener = coordinator.async_add_listener(
-        lambda: availability.append(coordinator.last_update_success)
-    )
-    try:
-        await coordinator.async_refresh()
-        state.reset_mock()
-        device.api.async_get_velis_plant_settings.reset_mock()
-        state.side_effect = [ConnectionException(500), {"temp": 49.0}]
-
-        await coordinator._async_refresh(scheduled=True)
-
-        assert availability == [True, True]
-        assert device.data["temp"] == 49.0
-        assert state.await_count == 2
-        device.api.async_get_velis_plant_settings.assert_awaited_once()
-        device.api._async_get.assert_not_awaited()
-    finally:
-        remove_listener()
-
-
-async def test_lydos_persistent_500_returns_to_one_read_per_poll(hass, monkeypatch, caplog):
-    monkeypatch.setattr(
-        "custom_components.fp_ariston_consumi.coordinator.STATE_RETRY_DELAY_SECONDS", 0
-    )
-    device = fake_device()
-    state = device.api.async_get_velis_plant_data
-    coordinator = DeviceDataUpdateCoordinator(
-        hass, device, 600, COORDINATOR, device.async_update_state
-    )
-    await coordinator.async_refresh()
+    c = DeviceDataUpdateCoordinator(hass, device, 600, COORDINATOR, device.async_update_state)
+    temp = AristonSensor(c, next(d for d in ARISTON_SENSOR_TYPES if d.key == EvoOneDeviceProperties.TEMP))
+    link = CommunicationSensor(c, "connection", "Stato")
+    await c.async_refresh()
+    stamp = c.last_read
+    assert link.native_value == "regolare"
     state.reset_mock()
     device.api.async_get_velis_plant_settings.reset_mock()
     state.side_effect = ConnectionException(500)
-
-    await coordinator._async_refresh(scheduled=True)
-    assert coordinator.last_update_success is False
-    assert "Lydos state retry also failed" in caplog.text
-    assert state.await_count == 2
-
-    await coordinator._async_refresh(scheduled=True)
-    assert coordinator.last_update_success is False
-    assert state.await_count == 3
+    for count, delay in enumerate((30, 120, 600, 600), 1):
+        await c._async_refresh(scheduled=True)
+        assert not c.last_update_success
+        assert c.update_interval == timedelta(seconds=delay)
+        assert c.failures == state.await_count == count
+        assert c.last_read == stamp
+        assert temp.available and temp.native_value == 48.0
+        assert temp.extra_state_attributes["dato_obsoleto"]
+        assert link.available and link.native_value == "recupero"
     device.api.async_get_velis_plant_settings.assert_not_awaited()
-
+    device.api._async_get.assert_not_awaited()
+    c.cancel_expiry()
+    c._expire()
+    assert not temp.available and link.native_value == "disconnesso"
     state.side_effect = None
-    await coordinator._async_refresh(scheduled=True)
-    assert coordinator.last_update_success is True
-    assert state.await_count == 4
+    await c._async_refresh(scheduled=True)
+    assert c.last_update_success and c.failures == 0
+    assert not temp.extra_state_attributes["dato_obsoleto"]
+    assert c.update_interval == timedelta(seconds=600)
+    assert link.native_value == "regolare"
+
+
+async def test_lydos_first_retry_succeeds_and_cancels_expiry(hass):
+    device = fake_device()
+    c = DeviceDataUpdateCoordinator(hass, device, 600, COORDINATOR, device.async_update_state)
+    await c.async_refresh()
+    state = device.api.async_get_velis_plant_data
+    state.side_effect = [ConnectionException(500), {"temp": 49.0}, ConnectionException(503)]
+    await c._async_refresh(scheduled=True)
+    expiry = c._expiry
+    await c._async_refresh(scheduled=True)
+    assert expiry.cancelled() and c.cached_temperature == 49.0
+    assert c.update_interval == c.normal_interval and c.retry_step == 0
+    await c._async_refresh(scheduled=True)
+    assert not c.recovering and c.update_interval == c.normal_interval

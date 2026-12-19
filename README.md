@@ -1,13 +1,20 @@
 # Ariston FP
 
-**0.4.0-beta.3 — integrazione autonoma per Ariston Lydos Hybrid.**
+**0.4.0 — integrazione autonoma per Ariston Lydos Hybrid.**
 
-Se una lettura periodica dello stato del Lydos Hybrid riceve HTTP 500 dopo
-un aggiornamento riuscito, Ariston FP riprova una volta dopo 10 secondi.
-Se il secondo tentativo riesce, Home Assistant riceve una nuova misura e
-la temperatura resta disponibile. Se fallisce, Home Assistant segnala
-l'indisponibilità e torna a una richiesta per ciclo fino al ripristino.
-Il tentativo aggiuntivo riguarda solo la lettura periodica dello stato.
+Dopo un HTTP 500 sullo stato periodico Lydos Hybrid, il coordinatore
+riprova dopo 30 s e poi dopo altri 120 s. Se il problema persiste torna
+alla cadenza configurata fino al primo successo. Le attese non bloccano
+i comandi. Nessuna scrittura viene ripetuta.
+
+Solo la temperatura corrente resta visibile durante il recupero, al massimo
+per 30 minuti dall'ultima lettura riuscita. Prima di usarla nelle automazioni
+verificare che l'attributo `dato_obsoleto` sia false e che il sensore
+**Stato comunicazione** sia `regolare`. Gli altri stati possibili sono
+`recupero` e `disconnesso`. **Ultima lettura riuscita** e **Errori consecutivi**
+si riferiscono alle letture dello stato, inclusi i tentativi di recupero.
+I contatori ripartono al caricamento. Il pulsante consumi riprova una sola
+volta dopo 30 s in caso di HTTP 500, senza alterare la cache in caso di errore.
 
 Se lo stato viene letto correttamente ma il successivo aggiornamento delle
 impostazioni fallisce, temperatura e stato restano disponibili. Le impostazioni
@@ -46,7 +53,7 @@ di consolidamento, in particolare a inizio mese. I consumi sono stime Ariston.
 ## Aggiornamento
 
 In HACS il repository è sempre
-`https://github.com/fapiras/fp-ariston-consumi-manuali`, categoria Integrazione.
+`https://github.com/fapiras/FPAriston`, categoria Integrazione.
 Il nome visualizzato diventa **Ariston FP**. Il dominio `fp_ariston_consumi`,
 le configurazioni e gli unique ID esistenti restano gli stessi.
 

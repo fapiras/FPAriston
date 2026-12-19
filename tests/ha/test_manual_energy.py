@@ -229,3 +229,26 @@ async def test_cancelled_storage_does_not_mix_old_values_with_new_timestamp(hass
     assert c.last_success_utc is not None
     assert c.state == 'aggiornato_non_salvato'
     assert c._busy is False
+
+
+@pytest.mark.parametrize("recover", [True, False])
+async def test_manual_500_retries_only_once(hass, recover):
+    from unittest.mock import patch
+    from custom_components.fp_ariston_consumi.vendor.ariston_net_api import ConnectionException
+    c = make_coordinator(hass)
+    await c.async_update_manually()
+    stamp = c.last_success_utc
+    get = c.device.api._async_get
+    get.reset_mock()
+    get.side_effect = [ConnectionException(500), get.return_value if recover else ConnectionException(500)]
+    with patch("custom_components.fp_ariston_consumi.reader.asyncio", wraps=asyncio, CancelledError=asyncio.CancelledError) as clock:
+        clock.sleep = AsyncMock()
+        if recover:
+            await c.async_update_manually()
+            assert c.state == "aggiornato"
+        else:
+            with pytest.raises(HomeAssistantError, match="500"):
+                await c.async_update_manually()
+            assert c.last_success_utc == stamp
+        clock.sleep.assert_awaited_once_with(30)
+    assert get.await_count == 2 and c.data["month_kwh"] == 3

@@ -228,6 +228,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass, device, scan_interval_seconds, COORDINATOR, device.async_update_state
         )
 
+        entry.async_on_unload(coordinator.cancel_expiry)
         entry_data = domain_data.setdefault(entry.unique_id, {})
         entry_data.setdefault(COORDINATOR, None)
         entry_data.setdefault(ENERGY_COORDINATOR, None)
