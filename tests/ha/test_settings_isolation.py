@@ -40,14 +40,15 @@ async def test_optional_coordinators_do_not_refresh_core_settings(hass):
     device.async_update_settings.assert_not_awaited()
 
 
-async def test_lydos_retry_schedule_expiry_and_recovery(hass):
+@pytest.mark.parametrize("normal, recovery", [(600, 300), (900, 300), (300, 300), (180, 180)])
+async def test_lydos_retry_schedule_expiry_and_recovery(hass, normal, recovery):
     from datetime import timedelta
     from custom_components.fp_ariston_consumi.sensor import AristonSensor, CommunicationSensor
     from custom_components.fp_ariston_consumi.const import ARISTON_SENSOR_TYPES, EvoOneDeviceProperties
 
     device = fake_device()
     state = device.api.async_get_velis_plant_data
-    c = DeviceDataUpdateCoordinator(hass, device, 600, COORDINATOR, device.async_update_state)
+    c = DeviceDataUpdateCoordinator(hass, device, normal, COORDINATOR, device.async_update_state)
     temp = AristonSensor(c, next(d for d in ARISTON_SENSOR_TYPES if d.key == EvoOneDeviceProperties.TEMP))
     link = CommunicationSensor(c, "connection", "Stato")
     await c.async_refresh()
@@ -56,7 +57,7 @@ async def test_lydos_retry_schedule_expiry_and_recovery(hass):
     state.reset_mock()
     device.api.async_get_velis_plant_settings.reset_mock()
     state.side_effect = ConnectionException(500)
-    for count, delay in enumerate((30, 120, 600, 600), 1):
+    for count, delay in enumerate((30, 120, recovery, recovery), 1):
         await c._async_refresh(scheduled=True)
         assert not c.last_update_success
         assert c.update_interval == timedelta(seconds=delay)
@@ -70,11 +71,15 @@ async def test_lydos_retry_schedule_expiry_and_recovery(hass):
     c.cancel_expiry()
     c._expire()
     assert not temp.available and link.native_value == "disconnesso"
+    c.last_read = stamp - timedelta(minutes=31)
+    await c._async_refresh(scheduled=True)
+    assert c.update_interval == timedelta(seconds=recovery)
+    assert not temp.available and not c.recovering
     state.side_effect = None
     await c._async_refresh(scheduled=True)
     assert c.last_update_success and c.failures == 0
     assert not temp.extra_state_attributes["dato_obsoleto"]
-    assert c.update_interval == timedelta(seconds=600)
+    assert c.update_interval == timedelta(seconds=normal)
     assert link.native_value == "regolare"
 
 

@@ -20,6 +20,7 @@ from .const import COORDINATOR, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 STATE_RETRY_DELAYS = (30, 120)
+MAX_RECOVERY_INTERVAL = timedelta(minutes=5)
 
 DEVICE_WRITE_PROPS: dict[str, str] = {
     "temperature": "water_heater_target_temperature",
@@ -156,6 +157,8 @@ class DeviceDataUpdateCoordinator(DataUpdateCoordinator):
                 if self.retry_step < len(STATE_RETRY_DELAYS):
                     self.update_interval = timedelta(seconds=STATE_RETRY_DELAYS[self.retry_step])
                     self.retry_step += 1
+                else:
+                    self.update_interval = min(self.normal_interval, MAX_RECOVERY_INTERVAL)
                 remaining = 1800 - (datetime.now(timezone.utc) - self.last_read).total_seconds()
                 if remaining > 0:
                     self.recovering = True

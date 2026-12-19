@@ -1,10 +1,12 @@
 # Ariston FP
 
-**0.4.0 — integrazione autonoma per Ariston Lydos Hybrid.**
+**0.4.1 — integrazione autonoma per Ariston Lydos Hybrid.**
 
 Dopo un HTTP 500 sullo stato periodico Lydos Hybrid, il coordinatore
-riprova dopo 30 s e poi dopo altri 120 s. Se il problema persiste torna
-alla cadenza configurata fino al primo successo. Le attese non bloccano
+riprova dopo 30 s e poi dopo altri 120 s. Se gli HTTP 500 persistono,
+riprova ogni 5 minuti o con la cadenza configurata se più breve, anche
+dopo la scadenza della temperatura in cache. Alla prima lettura riuscita
+ripristina la cadenza configurata. Le attese non bloccano
 i comandi. Nessuna scrittura viene ripetuta.
 
 Solo la temperatura corrente resta visibile durante il recupero, al massimo
