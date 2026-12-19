@@ -14,6 +14,7 @@ def _coordinator_for(device) -> DeviceDataUpdateCoordinator:
     device.async_update_settings = AsyncMock()
     coordinator = DeviceDataUpdateCoordinator.__new__(DeviceDataUpdateCoordinator)
     coordinator.device = device
+    coordinator._poll_settings = True
     coordinator.pending_writes = {}
     coordinator.write_lock = asyncio.Lock()
     coordinator._verify_pending_writes = False
